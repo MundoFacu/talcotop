@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-24.04
     container: alpine:3.22
     steps:
-      - run: apk add --no-cache bash g++ git linux-headers make python3
+      - run: apk add --no-cache g++ git linux-headers make python3
       - uses: actions/checkout@v7
       - run: make -j4
       - run: python3 tests/run.py build/talcotop machines sizes interactive here

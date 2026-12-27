@@ -142,7 +142,7 @@ class Tui:
         os.kill(s.pid, 9); os.waitpid(s.pid, 0); return None
 
 def interactive():
-    name = f'tt{os.getpid()}'; prey = subprocess.Popen(['bash', '-c', f'exec -a {name} sleep 300']); t = Tui()
+    name = f'tt{os.getpid()}'; prey = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(300)', name]); t = Tui()
     try:
         ok('alternate screen and mouse', b'\x1b[?1049h' in t.buf and b'\x1b[?1006h' in t.buf)
         t.key('v'); t.key('/'); t.key(name); t.key('\r'); t.key('\x1b[B')
@@ -163,7 +163,7 @@ def stat():
     v = [int(x) for x in open('/proc/stat').readline().split()[1:9]]; return sum(v), v[3] + v[4]
 
 def here():
-    burn = subprocess.Popen([sys.executable, '-c', 'while 1: pass']); nasty = subprocess.Popen(['bash', '-c', 'exec -a "$1" sleep 60', '_', 'x\x1b[2J\x1b]0;hello\x07y'])
+    burn = subprocess.Popen([sys.executable, '-c', 'while 1: pass']); nasty = subprocess.Popen(['x\x1b[2J\x1b]0;hello\x07y', '-c', 'import time; time.sleep(60)'], executable=sys.executable)
     try:
         time.sleep(.3); hw = [f'/sys/class/hwmon/{h}/power1_input' for h in os.listdir('/sys/class/hwmon')] if os.path.isdir('/sys/class/hwmon') else []; hw = next((h for h in hw if os.path.exists(h) and open(os.path.dirname(h) + '/name').read().strip() == 'amdgpu'), None)
         p = subprocess.Popen([BIN, '--json', '--samples', '2', '--ms', '5000'], stdout=subprocess.PIPE, env=ENV); time.sleep(.5); a = stat(); w = []; end = time.time() + 4.6
