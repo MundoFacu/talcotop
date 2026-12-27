@@ -24,6 +24,9 @@ void Sensors::init(Data& d) {
             } else if (starts(id, "temp") && !gpu) {
                 double crit = read_num(p + id + "_crit") / 1000;
                 T t{p + f, {label, 0, 80, 95}, 5};
+                // Inputs with nothing connected float, often above 110. Nothing these board chips measure gets that hot.
+                for (const char* board : {"nct", "it8", "w83", "f718", "f719"})
+                    if (starts(chip, board)) t.top = 105;
                 if (isCpu) {
                     if (starts(label, "Core ")) {
                         auto it = std::find(coreIds.begin(), coreIds.end(), atoi(label.c_str() + 5));
@@ -50,6 +53,8 @@ void Sensors::init(Data& d) {
                 } else if (chip == "acpitz" || chip == "pch_cannonlake" || starts(chip, "pch_")) {
                     t.t.label = chip == "acpitz" ? "ACPI" : "chipset";
                     t.rank = 4;
+                } else if (starts(chip, "i350")) {
+                    t.t.label = "LAN";
                 } else if (label.empty()) t.t.label = chip == "iwlwifi_1" || starts(chip, "iwlwifi") || starts(chip, "mt7") ? "Wi-Fi" : chip;
                 if (crit > 40 && crit < 130 && t.rank > 2) { t.t.crit = crit; t.t.warn = crit - 15; }
                 temps.push_back(t);
@@ -100,7 +105,7 @@ void Sensors::sample(Data& d, double tempSoc) {
     if (tempSoc > 0) d.temps.push_back({"SoC", tempSoc, 80, 95});
     for (auto& t : temps) {
         double c = read_num(t.path, -1000) / 1000;
-        if (c < 5 || c > 125) continue;     // unconnected board sensors read 0, -62, 127...
+        if (c < 5 || c > t.top) continue;     // unconnected board sensors read 0, -62, 127...
         Temp x = t.t;
         x.c = c;
         d.temps.push_back(x);

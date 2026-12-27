@@ -377,7 +377,7 @@ void Collector::nets(double dt) {
         size_t c = l.find(':');
         if (c == string::npos) continue;
         string n = trim(l.substr(0, c));
-        if (starts(n, "veth")) continue;
+        if (starts(n, "veth") || starts(n, "fwbr") || starts(n, "fwln") || starts(n, "fwpr")) continue;     // fw*: Proxmox firewall plumbing
         live.insert(n);
         std::istringstream s(l.substr(c + 1));
         uint64_t v[9]{};
@@ -508,9 +508,10 @@ void Collector::processes(double dt) {
         // These rarely change, so they are read again in turns.
         if (born || (gen + pid) % 6 == 0) {
             std::istringstream c(slurp(dir + "cgroup", 8192));
-            string l;
+            string l, old = p.cgroup;
             while (getline(c, l))
                 if (starts(l, "0::")) p.cgroup = l.substr(3);
+            if (p.cgroup != old) learn_guest(p);
         }
         if (p.readable && !d.gpus.empty() && (born || (gen + pid) % 5 == 0)) {
             p.drmFds.clear();
@@ -552,6 +553,27 @@ void Collector::processes(double dt) {
 
 // ---- who uses what
 
+// Proxmox VE numbers its guests. The names are where any user can read them: the command line of the VM and the LXC configuration.
+void Collector::learn_guest(const Proc& p) {
+    string kind, id, name;
+    if (p.cgroup.find("qemu.slice/") != string::npos) {
+        size_t q = p.cmd.find(" -name ");
+        if (q == string::npos) return;
+        id = group_name(p.cgroup, {}, &kind);
+        name = p.cmd.substr(q + 7);
+        if (starts(name, "guest=")) name = name.substr(6);
+        name = name.substr(0, name.find_first_of(" ,"));
+    } else if (starts(p.cgroup, "/lxc")) {
+        id = group_name(p.cgroup, {}, &kind);
+        if (kind != "container" || (guests.count(id) && !starts(p.cgroup, "/lxc.monitor"))) return;     // the monitor is new when the LXC restarts
+        std::istringstream f(slurp("/var/lib/lxc/" + id.substr(4) + "/config", 65536));
+        string l;
+        while (getline(f, l))
+            if (starts(l, "lxc.uts.name")) name = trim(l.substr(l.find('=') + 1));
+    } else return;
+    guests[id] = name.empty() || id.substr(id.find(' ') + 1) == name ? id : id + " " + name;
+}
+
 string group_name(const string& cg, const std::map<string, string>& containers, string* kind) {
     string leaf = base_name(cg);
     auto unescape = [](string s) {
@@ -559,6 +581,13 @@ string group_name(const string& cg, const std::map<string, string>& containers, 
             s.replace(p, 4, 1, (char)strtol(s.substr(p + 2, 2).c_str(), nullptr, 16));
         return s;
     };
+    // Before anything else: what runs inside an LXC, Docker included, belongs to that LXC.
+    for (const char* pre : {"/lxc/", "/lxc.monitor/", "/lxc.payload.", "/lxc.monitor."})
+        if (starts(cg, pre)) {
+            *kind = "container";
+            string r = cg.substr(strlen(pre));
+            return "LXC " + r.substr(0, r.find('/'));
+        }
     for (size_t i = 0, run = 0; i <= cg.size(); i++) {      // a 64 digit id: Docker, Podman, containerd, CRI-O
         if (i < cg.size() && isxdigit((unsigned char)cg[i])) { run++; continue; }
         if (run == 64) {
@@ -568,11 +597,6 @@ string group_name(const string& cg, const std::map<string, string>& containers, 
             return it == containers.end() ? id.substr(0, 12) : it->second;
         }
         run = 0;
-    }
-    if (starts(cg, "/lxc/") || starts(cg, "/lxc.payload.")) {
-        *kind = "container";
-        string r = cg.substr(starts(cg, "/lxc/") ? 5 : 13);
-        return "LXC " + r.substr(0, r.find('/'));
     }
     if (size_t q = cg.find("qemu.slice/"); q != string::npos) {     // Proxmox VE
         *kind = "vm";
@@ -701,6 +725,7 @@ void Collector::attribute(double dt) {
         if (p.kernel) { name = "kernel"; kind = "system"; }
         else if (p.cgroup.empty() || p.cgroup == "/") { name = p.comm; kind = "app"; }     // no systemd: group by program
         else name = group_name(p.cgroup, names, &kind);
+        if (auto g = guests.find(name); g != guests.end()) name = g->second;
         unknown |= kind == "container" && name.size() == 12 && !names.count(name);
         Sum& x = sums[name];
         x.kind = kind;

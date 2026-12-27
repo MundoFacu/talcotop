@@ -26,6 +26,9 @@ sudo make install
 
 Without root: `make install PREFIX=~/.local`. To look around without measuring anything, `./build/talcotop --demo`.
 
+**Proxmox VE.** Guests show up by number and name (`LXC 101 web`, `VM 200 firewall`), and Docker inside an LXC counts for that LXC. There is no need for a
+compiler on the host: build on any Debian of the same version or older, and copy `build/talcotop` to `/usr/local/bin`.
+
 ## What it reads
 
 Nothing is configured by hand. It looks for these sources when it starts and hides what the machine does not have.

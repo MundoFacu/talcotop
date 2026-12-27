@@ -10,7 +10,7 @@
 string g_root;
 
 static string at_root(const string& p) {
-    if (g_root.empty() || !(starts(p, "/proc") || starts(p, "/sys") || starts(p, "/run"))) return p;
+    if (g_root.empty() || !(starts(p, "/proc") || starts(p, "/sys") || starts(p, "/run") || starts(p, "/var/lib/lxc"))) return p;
     return g_root + p;
 }
 

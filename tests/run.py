@@ -104,11 +104,23 @@ def big_server():
     m = Machine(TMP, 'server'); m.cpus(256, packages=2, vendor='AuthenticAMD', model='AMD EPYC 7763 64-Core Processor'); m.rapl('intel-rapl:0', 'package-0', 150); m.rapl('intel-rapl:1', 'package-1', 130); m.proc(500, 'qemu-kvm', 40, '/qemu.slice/101.scope'); m.proc(501, 'sh', 1, '/lxc/202/ns/init.scope')
     j = measure(m); ok('two sockets, 256 threads', len(j['cores']) == 128 and near(j['power']['total_w'], 280, 20) and service(j, 'VM 101').get('kind') == 'vm' and service(j, 'LXC 202').get('kind') == 'container', (len(j['cores']), j['power']['total_w']))
 
+def proxmox():
+    m = Machine(TMP, 'proxmox'); m.cpus(8, model='Intel(R) Core(TM) i7-6700 CPU @ 3.40GHz'); m.rapl('intel-rapl:0', 'package-0', 30); m.rapl('intel-rapl:0:0', 'core', 20)
+    m.hwmon(0, 'nct6792', temp1_input=123000, temp1_label='SYSTIN', temp2_input=30000, temp2_label='CPUTIN', temp4_input=113000, temp4_label='AUXTIN1'); m.hwmon(1, 'i350bb', temp1_input=47000, temp1_label='loc1')
+    m.put('/proc/net/dev', 'h\nh\n' + ''.join(f' {n}: 1000 1 0 0 0 0 0 0 2000 1 0 0 0 0 0 0\n' for n in ('vmbr0', 'fwbr129i0', 'fwpr129p0', 'fwln129i0', 'veth129i0', 'tap200i0')))
+    m.put('/var/lib/lxc/129/config', 'lxc.arch = amd64\nlxc.uts.name = web\n'); m.put('/var/lib/lxc/shop/config', 'lxc.uts.name = shop\n')
+    m.proc(500, 'lxc-start', 0, '/lxc.monitor/129'); m.proc(501, 'nginx', 1, '/lxc/129/ns/system.slice/nginx.service'); m.proc(502, 'node', 1, '/lxc/129/ns/system.slice/docker-' + 'ab' * 32 + '.scope'); m.proc(503, 'sh', .5, '/lxc.payload.shop/init.scope'); m.proc(504, 'sh', .1, '/lxc/130/ns/init.scope')
+    m.proc(510, 'kvm', 1, '/qemu.slice/200.scope'); m.put('/proc/510/cmdline', '/usr/bin/kvm\0-id\x00200\0-name\0firewall,debug-threads=on\0-no-shutdown\0'); m.proc(511, 'helper', 0, '/qemu.slice/200.scope'); m.proc(512, 'kvm', 0, '/qemu.slice/201.scope')
+    j = measure(m); names = sorted(s['name'] for s in j['services']); c = service(j, 'LXC 129 web')
+    ok('Proxmox: guests go by number and name', names == ['LXC 129 web', 'LXC 130', 'LXC shop', 'VM 200 firewall', 'VM 201'], names)
+    ok('Proxmox: Docker inside an LXC counts for that LXC', c.get('procs') == 3 and near(c.get('cpu_thread_pct'), 200, 30) and c['watts'] > service(j, 'VM 200 firewall')['watts'] * 1.5, c)
+    ok('Proxmox: floating board sensors and firewall interfaces are left out', temp(j, 'SYSTIN') is None and temp(j, 'AUXTIN1') is None and temp(j, 'CPUTIN') == 30 and temp(j, 'LAN') == 47 and sorted(n['name'] for n in j['net']) == ['tap200i0', 'vmbr0'], [n['name'] for n in j['net']])
+
 def machines():
     def one(f):
         try: f()
         except Exception as e: ok(f.__name__, False, repr(e))
-    with ThreadPoolExecutor(4) as ex: list(ex.map(one, (apus, intel_laptop, amd_desktop, plain_vm, arm_board, nvidia, big_server)))
+    with ThreadPoolExecutor(4) as ex: list(ex.map(one, (apus, intel_laptop, amd_desktop, plain_vm, arm_board, nvidia, big_server, proxmox)))
 
 # ---- interface
 

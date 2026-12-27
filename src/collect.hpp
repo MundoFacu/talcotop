@@ -27,6 +27,7 @@ private:
     std::unordered_map<string, uint64_t> cgroupUsec;
     std::unordered_map<unsigned, string> users;
     std::vector<string> batteries;
+    std::map<string, string> guests;    // "LXC 101" -> "LXC 101 web"
 
     // Anything that can hang (network mounts, container sockets) lives in its own thread.
     struct Shared {
@@ -50,6 +51,7 @@ private:
     void processes(double dt);
     void gpu_use(Proc& p, const string& dir, double dt);
     void attribute(double dt);
+    void learn_guest(const Proc& p);
 };
 
 string group_name(const string& cgroup, const std::map<string, string>& containers, string* kind);

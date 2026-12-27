@@ -7,7 +7,7 @@ public:
     void init(Data& d);
     void sample(Data& d, double tempSoc);
 private:
-    struct T { string path; Temp t; int rank; };
+    struct T { string path; Temp t; int rank; double top = 125; };     // top: above this it is not a real reading
     std::vector<T> temps;
     std::vector<std::pair<string, int>> coreTemps;  // coretemp: one reading per core
     string cpu;
