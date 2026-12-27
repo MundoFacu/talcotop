@@ -1,0 +1,28 @@
+name: ci
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: gcc, os: ubuntu-24.04, cxx: g++}
+          - {name: clang, os: ubuntu-24.04, cxx: clang++}
+          - {name: arm64, os: ubuntu-24.04-arm, cxx: g++}
+          - {name: sanitizers, os: ubuntu-24.04, cxx: g++, flags: -O1 -g -fsanitize=address -fsanitize=undefined -fno-sanitize-recover=undefined}
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: make -j4 CXX=${{ matrix.cxx }} CXXFLAGS="${{ matrix.flags || '-O2' }} -Werror"
+      - run: python3 tests/run.py build/talcotop machines sizes interactive here
+  musl:
+    runs-on: ubuntu-24.04
+    container: alpine:3.22
+    steps:
+      - run: apk add --no-cache bash g++ git linux-headers make python3
+      - uses: actions/checkout@v7
+      - run: make -j4
+      - run: python3 tests/run.py build/talcotop machines sizes interactive here
