@@ -27,8 +27,14 @@ class Machine:
         self.put('/proc/meminfo', 'MemTotal: 16000000 kB\nMemFree: 4000000 kB\nMemAvailable: 9000000 kB\nBuffers: 1000 kB\nCached: 5000000 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n')
         self.put('/proc/net/dev', 'h\nh\n eth0: 1000 1 0 0 0 0 0 0 2000 1 0 0 0 0 0 0\n'); self.put('/proc/diskstats', ''); self.put('/proc/self/mounts', '')
     def put(self, path, text):
-        p = self.root + path; os.makedirs(os.path.dirname(p), exist_ok=True)
-        with open(p, 'wb') as f: f.write(text if isinstance(text, bytes) else str(text).encode())
+        """talcotop may be reading: it must find the old text or the new one, never an empty file."""
+        p = self.root + path; os.makedirs(os.path.dirname(p), exist_ok=True); text = text if isinstance(text, bytes) else str(text).encode()
+        if p.endswith('energy_uj'):     # talcotop keeps this one open, so it is written in place, always with the same length
+            with open(p, 'r+b' if os.path.exists(p) else 'wb') as f: f.write(text.zfill(20))
+            return
+        tmp = os.path.join(os.path.dirname(p), '.new')
+        with open(tmp, 'wb') as f: f.write(text)
+        os.replace(tmp, p)
     def cpus(self, n, per_core=2, packages=1, vendor='GenuineIntel', model='Intel(R) Core(TM) i7-1165G7 CPU @ 2.80GHz', offline=(), topology=True, mhz=None):
         self.n, self.offline = n, offline
         info = [f'processor\t: {i}\n' + (f'vendor_id\t: {vendor}\n' if vendor else '') + (f'model name\t: {model}\n' if model else '') + (f'cpu MHz\t\t: {mhz}\n' if mhz else '') for i in range(n) if i not in offline]
